@@ -2535,6 +2535,22 @@ function hypeOpenPendingTicketWhatsAppV272(id) {
     "_blank","noopener,noreferrer");
 }
 
+// Fechamento parcial da HYPE CITY VI: apenas visão gerencial, sem alterar ingressos ou pagamentos.
+const HYPE_SALES_CUTOFF_V280 = Object.freeze({37:"2026-12-01T02:48:02.343Z"});
+function hypeInSalesPeriodV280(row, history=false) {
+  if(history || !row) return true;
+  const cutoff=HYPE_SALES_CUTOFF_V280[Number(row.event_id)];
+  if(!cutoff) return true;
+  const stamp=row.payment_status==="Pago" ? (row.paid_at || row.purchased_at || row.created_at) : (row.purchased_at || row.created_at);
+  const ms=Date.parse(stamp || "");
+  return !Number.isFinite(ms) || ms>=Date.parse(cutoff);
+}
+function hypeSalesPeriodLabelV280(eventId) {
+  const cutoff=HYPE_SALES_CUTOFF_V280[Number(eventId)];
+  if(!cutoff) return "";
+  return "Novo período desde "+new Date(cutoff).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})+" (RS)";
+}
+
 async function renderClientsTable() {
   const tbody = document.getElementById("adminTableBody");
   if (!tbody) return;
@@ -2542,19 +2558,19 @@ async function renderClientsTable() {
   const showHistory=Boolean(HYPE.showClientHistoryV171);
   const activeEventId=hypeActiveEventIdV171();
   const allRecords=[...(HYPE.tickets || []), ...(HYPE.guestLists || [])];
-  const records=(showHistory ? allRecords : activeEventId ? allRecords.filter(x=>Number(x.event_id)===activeEventId) : []).sort((a,b)=>{
+  const records=(showHistory ? allRecords : activeEventId ? allRecords.filter(x=>Number(x.event_id)===activeEventId && hypeInSalesPeriodV280(x)) : []).sort((a,b)=>{
     const time = item => new Date(item.entered_at || item.paid_at || item.purchased_at || item.created_at || 0).getTime() || 0;
     return time(b) - time(a);
   });
   const list = records.filter(item => String(item.customer_name || '').toLowerCase().includes(term) || String(item.lot_name || '').toLowerCase().includes(term) || String(item.ticket_code || '').toLowerCase().includes(term) || String(item.phone || '').toLowerCase().includes(term) || String(item.email || '').toLowerCase().includes(term) || String(item.event_name || '').toLowerCase().includes(term) || String(item.promoter_code || '').toLowerCase().includes(term) || String(item.coupon_code || '').toLowerCase().includes(term) || String(item.cpf || '').toLowerCase().includes(term));
   const historyToggle=document.getElementById("hypeHistoryTicketsToggleV171");
-  if(historyToggle)historyToggle.textContent=showHistory?"OCULTAR HISTÓRICO":"VER HISTÓRICO ANTERIOR";
+  if(historyToggle)historyToggle.textContent=showHistory?"OCULTAR HISTÓRICO":"VER HISTÓRICO ANTERIOR / VENDAS ANTES DO CORTE";
   const ticketStatus=document.getElementById("adminOrdersStatus");
   if(ticketStatus){
-    ticketStatus.textContent=records.length+" registro(s) "+(showHistory?"incluindo histórico":activeEventId?"do evento atual — "+hypeTicketEventNameV200(activeEventId):"da festa atual — nenhuma festa ativa")+" • atualizado "+new Date().toLocaleTimeString("pt-BR");
+    ticketStatus.textContent=records.length+" registro(s) "+(showHistory?"incluindo histórico":activeEventId?"do evento atual — "+hypeTicketEventNameV200(activeEventId):"da festa atual — nenhuma festa ativa")+(showHistory?"":(hypeSalesPeriodLabelV280(activeEventId)?" • "+hypeSalesPeriodLabelV280(activeEventId)+" • Vendas anteriores preservadas no histórico":""))+" • atualizado "+new Date().toLocaleTimeString("pt-BR");
     ticketStatus.className="admin-sync-status ok";
   }
-  if (!list.length) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:30px">${showHistory?"Nenhum cliente encontrado.":"Nenhum ingresso nesta festa ainda. O histórico das festas anteriores está preservado."}</td></tr>`;
+  if (!list.length) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:30px">${showHistory?"Nenhum cliente encontrado.":"Nenhum ingresso no período atual. As vendas anteriores permanecem no histórico."}</td></tr>`;
   else tbody.innerHTML = list.map(item => {
     if (item.record_type === "guest_list") {
       const entered = item.guest_status === "Entrou";
@@ -2595,9 +2611,9 @@ async function renderClientsTable() {
   const financeSelected=financeReady ? Number(financeSelect.value) : 0;
   const financeId=financeAll ? 0 : (financeSelected>0 ? financeSelected : activeEventId);
   const scopedTickets=financeAll ? [...(HYPE.tickets||[])] :
-    (financeId>0 && (showFinanceHistory || activeEventId>0) ? (HYPE.tickets||[]).filter(t=>Number(t.event_id)===financeId) : []);
+    (financeId>0 && (showFinanceHistory || activeEventId>0) ? (HYPE.tickets||[]).filter(t=>Number(t.event_id)===financeId && hypeInSalesPeriodV280(t,showFinanceHistory)) : []);
   const scopedGuests=financeAll ? [...(HYPE.guestLists||[])] :
-    (financeId>0 && (showFinanceHistory || activeEventId>0) ? (HYPE.guestLists||[]).filter(t=>Number(t.event_id)===financeId) : []);
+    (financeId>0 && (showFinanceHistory || activeEventId>0) ? (HYPE.guestLists||[]).filter(t=>Number(t.event_id)===financeId && hypeInSalesPeriodV280(t,showFinanceHistory)) : []);
   const total = scopedTickets.length + scopedGuests.length;
   const paid = scopedTickets.filter(x=>x.payment_status==='Pago' && Number(x.price||0)>0).length;
   const free = scopedTickets.filter(x=>x.payment_status==='Pago' && Number(x.price||0)<=0).length;
@@ -3729,8 +3745,8 @@ function renderV16Dashboard() {
   const selectedValue=eventSelect?.value||"";
   const historyAll=history && selectedValue==="all";
   const eventId=historyAll ? 0 : (Number(selectedValue)||(!history?hypeActiveEventIdV171():0));
-  const list=(HYPE.tickets||[]).filter(t=>historyAll||(eventId>0&&Number(t.event_id)===eventId));
-  const guestList=(HYPE.guestLists||[]).filter(t=>historyAll||(eventId>0&&Number(t.event_id)===eventId));
+  const list=(HYPE.tickets||[]).filter(t=>historyAll||(eventId>0&&Number(t.event_id)===eventId&&hypeInSalesPeriodV280(t,history)));
+  const guestList=(HYPE.guestLists||[]).filter(t=>historyAll||(eventId>0&&Number(t.event_id)===eventId&&hypeInSalesPeriodV280(t,history)));
   const confirmed=list.filter(t=>t.payment_status==="Pago");
   const paid=confirmed.filter(t=>Number(t.price||0)>0);
   const free=confirmed.filter(t=>Number(t.price||0)<=0);
@@ -3750,7 +3766,7 @@ function renderV16Dashboard() {
   const promoterRanking = Object.entries(promoters).sort((a,b)=>b[1]-a[1]);
   const methodText=Object.entries(methods).map(([k,v])=>`${hypeEscape(k)}: ${v.count} • ${hypeFormatMoney(v.total)}`).join(" | ");
   const portariaMethodText=Object.entries(portariaMethods).map(([k,v])=>`${hypeEscape(k)}: ${v}`).join(" | ");
-  if(breakdown) breakdown.innerHTML=`<div><b>Por tipo</b><span>PAGO: ${paid.length} • FREE: ${free.length} • LISTA/CADASTRO: ${guestList.length}</span></div><div><b>Formas de pagamento das vendas</b><span>${methodText||"Sem vendas pagas"}</span></div><div><b>Cadastros da Portaria</b><span>${portariaMethodText||"Sem cadastro na Portaria"}</span></div><div><b>Por setor</b><span>${Object.entries(sectors).map(([k,v])=>`${hypeEscape(k)}: ${v}`).join(" • ")||"Sem movimentação"}</span></div><div><b>Ranking de promoters (pagos)</b><span>${promoterRanking.map(([k,v],i)=>`${i+1}º ${hypeEscape(k)}: ${v}`).join(" • ")||"Sem vendas pagas por promoter"}</span></div>`;
+  if(breakdown) breakdown.innerHTML=`${!history&&hypeSalesPeriodLabelV280(eventId)?`<div><b>Período gerencial</b><span>${hypeEscape(hypeSalesPeriodLabelV280(eventId))} • Consulte o histórico financeiro para o total integral da festa.</span></div>`:""}<div><b>Por tipo</b><span>PAGO: ${paid.length} • FREE: ${free.length} • LISTA/CADASTRO: ${guestList.length}</span></div><div><b>Formas de pagamento das vendas</b><span>${methodText||"Sem vendas pagas"}</span></div><div><b>Cadastros da Portaria</b><span>${portariaMethodText||"Sem cadastro na Portaria"}</span></div><div><b>Por setor</b><span>${Object.entries(sectors).map(([k,v])=>`${hypeEscape(k)}: ${v}`).join(" • ")||"Sem movimentação"}</span></div><div><b>Ranking de promoters (pagos)</b><span>${promoterRanking.map(([k,v],i)=>`${i+1}º ${hypeEscape(k)}: ${v}`).join(" • ")||"Sem vendas pagas por promoter"}</span></div>`;
 }
 
 /* ========================= AUTO SYNC V16.10 ========================= */

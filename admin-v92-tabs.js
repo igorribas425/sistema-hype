@@ -323,9 +323,9 @@
     const {tickets,guests}=getSalesRows();
     // Quando não há festa ativa, a seleção vazia NUNCA significa todos os eventos.
     const scopedTickets=allHistory ? tickets :
-      (selectedEventId>0 ? tickets.filter(t=>Number(t.event_id)===selectedEventId) : []);
+      (selectedEventId>0 ? tickets.filter(t=>Number(t.event_id)===selectedEventId && (typeof hypeInSalesPeriodV280!=='function'||hypeInSalesPeriodV280(t,showHistory))) : []);
     const scopedGuests=allHistory ? guests :
-      (selectedEventId>0 ? guests.filter(g=>Number(g.event_id)===selectedEventId) : []);
+      (selectedEventId>0 ? guests.filter(g=>Number(g.event_id)===selectedEventId && (typeof hypeInSalesPeriodV280!=='function'||hypeInSalesPeriodV280(g,showHistory))) : []);
 
     const confirmed=scopedTickets.filter(t=>String(t.payment_status||'')==='Pago');
     const paid=confirmed.filter(t=>Number(t.price||0)>0);
@@ -362,13 +362,17 @@
       return {id,name:eventName(id),paid:ep.length,free:ef.length,list:eg.length,revenue:rev,netEstimated:financeTotalsHypeV106(ep).netEstimated};
     }).sort((a,b)=>b.revenue-a.revenue);
 
-    byEvent.innerHTML=rows.length?rows.map(r=>`
+    const periodLabel=!showHistory&&typeof hypeSalesPeriodLabelV280==='function'?hypeSalesPeriodLabelV280(selectedEventId):'';
+    const previous=periodLabel?tickets.filter(t=>Number(t.event_id)===selectedEventId&&t.payment_status==='Pago'&&Number(t.price||0)>0&&!hypeInSalesPeriodV280(t)):[];
+    const previousGross=previous.reduce((s,t)=>s+Number(t.price||0),0);
+    const periodNotice=periodLabel?`<div class="v92-empty"><strong>${esc(periodLabel)}</strong><br>Vendas anteriores ao corte: ${previous.length} ingresso(s), ${esc(brl(previousGross))} bruto. Consulte o histórico financeiro para o total integral. Repasse não verificado.</div>`:'';
+    byEvent.innerHTML=periodNotice+(rows.length?rows.map(r=>`
       <div class="v94-sales-event-row">
         <div><strong>${esc(r.name)}</strong><small>${r.paid+r.free+r.list} pessoa(s) contabilizada(s)</small></div>
         <b>Pago ${r.paid}</b>
         <b>FREE ${r.free} • Lista ${r.list}</b>
         <b>Bruto: ${esc(brl(r.revenue))}<small>Líquido est.: ${esc(brl(r.netEstimated))}</small></b>
-      </div>`).join(''):'<div class="v92-empty">Nenhuma venda registrada neste filtro.</div>';
+      </div>`).join(''):'<div class="v92-empty">Nenhuma venda registrada neste filtro.</div>');
     // Os cards de cima seguem o mesmo filtro do fechamento detalhado.
     if(typeof renderClientsTable==='function') renderClientsTable();
   }
