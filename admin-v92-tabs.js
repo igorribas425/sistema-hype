@@ -160,11 +160,12 @@
   }
 
   function renderSalesV94() {
-    const eventId = $('v16DashboardEvent')?.value || 'all';
+    const history=Boolean(HYPE?.showFinanceHistoryV202);
+    const eventId = $('v16DashboardEvent')?.value || (history?'all':String(hypeActiveEventIdV171()||0));
     let tickets=[], guests=[];
     try {
-      tickets=(HYPE?.tickets || []).filter(t => eventId==='all' || Number(t.event_id)===Number(eventId));
-      guests=(HYPE?.guestLists || []).filter(g => eventId==='all' || Number(g.event_id)===Number(eventId));
+      tickets=(HYPE?.tickets || []).filter(t => (history&&eventId==='all') || (Number(t.event_id)===Number(eventId)&&hypeInSalesPeriodV280(t,history)));
+      guests=(HYPE?.guestLists || []).filter(g => (history&&eventId==='all') || (Number(g.event_id)===Number(eventId)&&hypeInSalesPeriodV280(g,history)));
     } catch (_) {}
 
     const confirmed=tickets.filter(t=>String(t.payment_status||'')==='Pago');
